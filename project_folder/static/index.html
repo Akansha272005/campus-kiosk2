@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Campus Complaint & Suggestion Kiosk</title>
+<style>
+:root {--brand:#0b5ed7;--ok:#198754;--danger:#dc3545;--pending:#ffc107}
+body{font-family:Arial;background:#eef4fb;margin:0;padding:20px;color:#111}
+.card{background:#fff;border-radius:10px;padding:20px;margin:auto;max-width:900px;box-shadow:0 6px 20px rgba(0,0,0,0.1)}
+h1,h2{margin:5px 0}
+label{display:block;margin:8px 0 4px}
+input,select,textarea{width:100%;padding:8px;border-radius:6px;border:1px solid #ccc;box-sizing:border-box}
+textarea{min-height:80px}
+button{background:var(--brand);color:#fff;border:none;padding:10px 15px;border-radius:6px;cursor:pointer;margin-top:8px}
+button.small{padding:6px 10px;font-size:0.9rem}
+button.ok{background:var(--ok)}
+button.danger{background:var(--danger)}
+button.pending{background:var(--pending);color:#000}
+button.secondary{background:#6c757d}
+.flex{display:flex;gap:10px;align-items:center}
+.hidden{display:none}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{border:1px solid #ddd;padding:8px;text-align:left}
+th{background:#f5fbff}
+.status{font-weight:bold}
+.tabs{display:flex;margin-bottom:10px}
+.tabs button{flex:1;border-radius:0}
+</style>
+</head>
+<body>
+
+<!-- LOGIN CARD -->
+<div class="card" id="loginCard">
+  <h1>Campus Complaint & Suggestion Kiosk</h1>
+  <p>Select role and login. Student credentials are common for college students.</p>
+  <label>Role</label>
+  <select id="loginRole">
+    <option value="student">Student</option>
+    <option value="cc">Class Coordinator (CC)</option>
+    <option value="hod">HOD</option>
+    <option value="principal">Principal</option>
+  </select>
+
+  <label>Username</label>
+  <input id="loginUser" value="student">
+  <label>Password</label>
+  <input id="loginPass" type="password" value="student@123">
+
+  <div class="flex" style="margin-top:10px">
+    <button id="btnLogin">Login</button>
+    <div style="margin-left:auto;font-size:0.85rem">
+      Student → <b>student/student@123</b><br>
+      CC → <b>cc/cc@123</b><br>
+      HOD → <b>hod/hod@123</b><br>
+      Principal → <b>principal/admin@123</b>
+    </div>
+  </div>
+</div>
+
+<!-- APP AREA -->
+<div id="appArea" class="card hidden">
+  <div class="flex" style="justify-content:space-between">
+    <h2 id="portalTitle"></h2>
+    <button id="btnLogout" class="secondary small">Logout</button>
+  </div>
+
+  <!-- Student Section -->
+  <div id="studentArea" class="hidden">
+    <div class="tabs">
+      <button id="btnComplaintTab">Complaint</button>
+      <button id="btnSuggestionTab" class="secondary">Suggestion</button>
+    </div>
+
+    <div id="complaintForm">
+      <label>Name</label><input id="cName">
+      <label>Mobile</label><input id="cMobile" maxlength="10">
+      <label>Branch</label><input id="cBranch">
+      <label>Year</label>
+      <select id="cYear">
+        <option>--Select Year--</option><option>FE</option><option>SE</option><option>TE</option><option>BE</option>
+      </select>
+      <label>Division</label><input id="cDiv">
+      <label>Roll No</label><input id="cRoll">
+      <label>Complaint</label><textarea id="cText"></textarea>
+      <button id="btnSubmitComplaint">Submit Complaint</button>
+    </div>
+
+    <div id="suggestionForm" class="hidden">
+      <label>Name</label><input id="sName">
+      <label>Mobile</label><input id="sMobile" maxlength="10">
+      <label>Suggestion</label><textarea id="sText"></textarea>
+      <button id="btnSubmitSuggestion">Submit Suggestion</button>
+    </div>
+
+    <h3>Your Complaints:</h3>
+    <table id="tblMyComplaints">
+      <thead><tr><th>Complaint</th><th>Status</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Review Section -->
+  <div id="reviewArea" class="hidden">
+    <table id="tblComplaints">
+      <thead><tr><th>Name</th><th>Branch</th><th>Complaint</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const users={
+  student:{u:"student",p:"student@123"},
+  cc:{u:"cc",p:"cc@123"},
+  hod:{u:"hod",p:"hod@123"},
+  principal:{u:"principal",p:"admin@123"}
+};
+let currentRole="";
+
+btnLogin.onclick=async ()=>{
+  let r=loginRole.value,u=loginUser.value,p=loginPass.value;
+  if(u===users[r].u && p===users[r].p){
+    currentRole=r;
+    loginCard.classList.add("hidden");
+    appArea.classList.remove("hidden");
+    portalTitle.textContent=r.toUpperCase()+" Portal";
+    await refreshData();
+    showPortal();
+  }else alert("Invalid credentials!");
+};
+btnLogout.onclick=()=>{
+  appArea.classList.add("hidden");
+  loginCard.classList.remove("hidden");
+};
+
+btnComplaintTab.onclick=()=>{complaintForm.classList.remove("hidden");suggestionForm.classList.add("hidden");btnComplaintTab.classList.remove("secondary");btnSuggestionTab.classList.add("secondary");}
+btnSuggestionTab.onclick=()=>{suggestionForm.classList.remove("hidden");complaintForm.classList.add("hidden");btnSuggestionTab.classList.remove("secondary");btnComplaintTab.classList.add("secondary");}
+
+async function refreshData(){
+  try{
+    const res = await fetch("/api/get_complaints");
+    window.allComplaints = await res.json();
+  }catch(e){
+    window.allComplaints = [];
+    console.error("Failed to fetch from server:", e);
+  }
+}
+
+function showPortal(){
+  studentArea.classList.add("hidden");
+  reviewArea.classList.add("hidden");
+  if(currentRole==="student") studentArea.classList.remove("hidden");
+  else reviewArea.classList.remove("hidden");
+  render();
+}
+
+// Submit Complaint -> send to backend
+btnSubmitComplaint.onclick=async ()=>{
+  if(!cText.value.trim()) return alert("Please enter complaint!");
+  const payload = {
+    name: cName.value || "",
+    mobile: cMobile.value || "",
+    branch: cBranch.value || "",
+    year: cYear.value || "",
+    division: cDiv.value || "",
+    rollno: cRoll.value || "",
+    text: cText.value || ""
+  };
+  try{
+    const res = await fetch("/api/add_complaint", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(payload)
+    });
+    const j = await res.json();
+    if(j.ok){
+      alert("Complaint submitted!");
+      cName.value=cBranch.value=cText.value=cMobile.value=cYear.value=cDiv.value=cRoll.value="";
+      await refreshData();
+      render();
+    } else throw "Server returned not ok";
+  }catch(err){
+    alert("Error sending to server. Check console.");
+    console.error(err);
+  }
+};
+
+// Suggestion (just client-side message)
+btnSubmitSuggestion.onclick=()=>{
+  alert("Suggestion submitted successfully!");
+  sName.value=sMobile.value=sText.value="";
+};
+
+// Render function for both student and reviewers
+function render(){
+  if(currentRole==="student"){
+    let body=document.querySelector("#tblMyComplaints tbody");
+    body.innerHTML="";
+    const mine = (window.allComplaints||[]).filter(c=> (c.name||"").toLowerCase() === (cName.value||"").toLowerCase() || true); // show all for simplicity
+    (window.allComplaints||[]).forEach(c=>{
+      let tr=document.createElement("tr");
+      tr.innerHTML=`<td>${c.text}</td><td class='status'>${c.status}</td>`;
+      body.appendChild(tr);
+    });
+  }else{
+    let body=document.querySelector("#tblComplaints tbody");
+    body.innerHTML="";
+    (window.allComplaints||[]).forEach((c)=>{
+      let show=false;
+      if(currentRole==="cc"&&c.status==="Pending") show=true;
+      if(currentRole==="hod"&&c.status==="In Process (CC)") show=true;
+      if(currentRole==="principal"&&c.status==="In Process (HOD)") show=true;
+      if(show){
+        let tr=document.createElement("tr");
+        tr.innerHTML=`<td>${c.name}</td><td>${c.branch}</td><td>${c.text}</td>
+        <td>${c.status}</td>
+        <td>
+          <button class='ok small' onclick="moveNext(${c.id})">Move to Next</button>
+          <button class='danger small' onclick="reject(${c.id})">Reject</button>
+        </td>`;
+        body.appendChild(tr);
+      }
+    });
+  }
+}
+
+// Actions call backend to update status
+async function moveNext(id){
+  let newStatus="";
+  if(currentRole==="cc") newStatus="In Process (CC)";
+  else if(currentRole==="hod") newStatus="In Process (HOD)";
+  else if(currentRole==="principal") newStatus="Resolved";
+  if(!newStatus) return;
+  await fetch("/api/update_status", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({id:id,status:newStatus})
+  });
+  await refreshData();
+  render();
+  alert("Moved to next stage!");
+}
+
+async function reject(id){
+  await fetch("/api/update_status", {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({id:id,status:"Rejected"})
+  });
+  await refreshData();
+  render();
+  alert("Rejected!");
+}
+
+// initial fetch if index loaded directly
+refreshData();
+</script>
+</body>
+</html>
